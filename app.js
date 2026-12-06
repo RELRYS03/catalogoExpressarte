@@ -63,16 +63,15 @@
     const category = card.dataset.category;
     const terms = normalizeSearch(state.search).split(' ').filter(Boolean);
     const text = terms.length ? searchableText(card) : '';
-    return Boolean(state.search || state.category) &&
-      terms.every(term => text.includes(term)) && (!state.category || category === state.category);
+    return terms.every(term => text.includes(term)) && (!state.category || category === state.category);
   }
   function updateCategoryVisibility() {
     const available = new Set($$('#productGrid .product-card').map(card => card.dataset.category));
     $$('.category-item').forEach(button => { button.hidden = !available.has(button.dataset.category); });
   }
   function applyFilters() {
-    catalog.hidden = !state.category && !state.search;
-    catalogTitle.textContent = state.category || 'Resultados da busca';
+    catalog.hidden = false;
+    catalogTitle.textContent = state.category || (state.search ? 'Resultados da busca' : 'Todos os produtos');
     let visible = 0;
     $$('.product-card').forEach(card => {
       const show = visibleProduct(card);
@@ -118,6 +117,10 @@
   function addProduct(id, priceOverride = null, priceLabelOverride = null, quantity = state.quantities[id] || 1) {
     const product = getProduct(id);
     if (!product) return;
+    if (priceOverride === null && (product.priceLabel === 'consulte o valor' || !Number.isFinite(Number(product.price)) || Number(product.price) <= 0)) {
+      notify('Este produto ainda não tem preço. Consulte o valor pelo WhatsApp antes de pedir.');
+      return;
+    }
     const price = priceOverride ?? product.price;
     const priceLabel = priceLabelOverride ?? product.priceLabel;
     const key = priceOverride === null ? id : id + ':' + priceLabel + ':' + price;
@@ -145,7 +148,8 @@
     }
     orderItems.innerHTML = entries.map(entry => {
       const product = getProduct(entry.id);
-      return `<div class="order-item"><div><div class="order-item-name">${escapeHtml(product.name)}</div><div class="order-item-detail">${entry.quantity} × ${money(entry.price ?? product.price)} · ${escapeHtml(entry.priceLabel || product.priceLabel || 'preço atual')}${product.madeToOrder ? ' · Sob encomenda' : ''}</div></div><div class="order-item-total">${money(entry.quantity * (entry.price ?? product.price))}</div><button class="remove-item" type="button" data-remove="${escapeHtml(entry.key)}" aria-label="Remover ${escapeHtml(product.name)}">×</button></div>`;
+      const label = entry.priceLabel || product.priceLabel || '';
+      return `<div class="order-item"><div><div class="order-item-name">${escapeHtml(product.name)}</div><div class="order-item-detail">${entry.quantity} × ${money(entry.price ?? product.price)}${label ? ' · ' + escapeHtml(label) : ''}${product.madeToOrder ? ' · Sob encomenda' : ''}</div></div><div class="order-item-total">${money(entry.quantity * (entry.price ?? product.price))}</div><button class="remove-item" type="button" data-remove="${escapeHtml(entry.key)}" aria-label="Remover ${escapeHtml(product.name)}">×</button></div>`;
     }).join('');
     $$('[data-remove]').forEach(button => button.addEventListener('click', () => {
       state.order.delete(button.dataset.remove);
@@ -217,7 +221,8 @@
     if (!product.madeToOrder) return;
     card.classList.add('made-to-order');
     card.querySelector('.product-badge').outerHTML = preorderBadge;
-    card.querySelector('.add-order-button').lastChild.textContent = ' Encomendar';
+    const addButton = card.querySelector('.add-order-button');
+    if (addButton && !addButton.disabled) addButton.lastChild.textContent = ' Encomendar';
   }
   function addImportedProduct(item) {
     const safeId = String(item.id || '').replace(/[^a-zA-Z0-9_-]/g, '');
@@ -255,7 +260,9 @@
       '<h3>' + escapeHtml(name) + '</h3>' +
       '<div class="price-line"><span class="price">' + (hasPrice ? money(price) : 'Consulte o valor') + '</span></div>' +
       '<div class="quantity-row"><span>Quantidade</span><div class="quantity-control"><button class="qty-minus" type="button" aria-label="Diminuir quantidade">−</button><output class="qty-value" aria-live="polite">1</output><button class="qty-plus" type="button" aria-label="Aumentar quantidade">+</button></div><span class="unit-label">un.</span></div>' +
-      '<button class="add-order-button" type="button"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg> Incluir no pedido</button>' +
+      (hasPrice
+        ? '<button class="add-order-button" type="button"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg> Incluir no pedido</button>'
+        : '<button class="add-order-button" type="button" disabled aria-disabled="true">Consulte o valor</button>') +
       '<details class="product-card-details"><summary>Ver detalhes</summary>' + renderProductDetails(details,
         'Peça em impressão 3D da Express’Arte. Consulte disponibilidade e prazo de produção.', true) +
       (author ? '<p class="product-author">Criador original: ' + escapeHtml(author) + '</p>' : '') +

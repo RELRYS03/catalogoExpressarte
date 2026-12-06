@@ -27,8 +27,20 @@ test('vitrine não usa selo selecionado nem textos de rascunho', () => {
 });
 
 test('Aparecida usa o preço público atual no fallback', () => {
-  assert.match(index, /R\$ 25,00/);
-  assert.match(config, /religioso-001'.*price: 25\.00.*draft: false/);
+  assert.match(index, /R\$ 30,00/);
+  assert.match(config, /religioso-001'.*price: 30\.00.*draft: false/);
+});
+
+test('produtos sem preço não entram no pedido a R$ 0,00', () => {
+  assert.match(app, /disabled aria-disabled="true">Consulte o valor/);
+  assert.match(app, /product\.priceLabel === 'consulte o valor'/);
+  assert.doesNotMatch(index + config, /preço atual/);
+});
+
+test('catálogo mostra todos os produtos ao abrir, sem categoria ou busca', () => {
+  assert.match(app, /catalog\.hidden = false;/);
+  assert.match(app, /'Todos os produtos'/);
+  assert.match(index, /Todos os produtos/);
 });
 
 test('mensagem do WhatsApp inclui preços, subtotal e dados do pedido', () => {
