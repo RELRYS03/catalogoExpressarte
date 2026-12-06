@@ -4,8 +4,8 @@
 window.EXPRESSARTE_CONFIG = {
   whatsappNumber: "5585991113799",
   storeName: "Express'Arte – Personalizados 3D",
-  instagramUrl: "https://www.instagram.com/expressarte_personalizados3d/?hl=en",
-  draftMode: true,
+  instagramUrl: "https://www.instagram.com/expressarte_personalizados3d/",
+  draftMode: false,
   // Endpoint HTTPS opcional para a IA real. Nunca coloque chaves de API neste arquivo.
   expressinhoEndpoint: "",
   // Origem pública da API Cloudflare usada pelo catálogo e pelo importador.
@@ -33,7 +33,7 @@ window.EXPRESSARTE_CONFIG = {
     return discount.toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + '%';
   },
   builtInProducts: [
-    { id: 'academia-001', name: 'Pote Anilha 28KG / 64LB', category: 'Academia', price: 34.90, priceLabel: 'preço provisório', draft: true, cover: 'assets/products/pote-anilha-28kg-64lb-01.webp' },
-    { id: 'religioso-001', name: 'Bandeja Porta Rosário Nossa Senhora Aparecida 130mm', category: 'Religiosos', price: 30.00, priceLabel: 'preço atual', draft: true, cover: 'assets/products/bandeja-porta-rosario-01.webp' }
+    { id: 'academia-001', name: 'Pote Anilha 28KG / 64LB', category: 'Academia', price: 34.90, priceLabel: 'preço atual', draft: false, cover: 'assets/products/pote-anilha-28kg-64lb-01.webp' },
+    { id: 'religioso-001', name: 'Bandeja Porta Rosário Nossa Senhora Aparecida 130mm', category: 'Religiosos', price: 25.00, priceLabel: 'preço atual', draft: false, cover: 'assets/products/bandeja-porta-rosario-01.webp' }
   ]
 };
