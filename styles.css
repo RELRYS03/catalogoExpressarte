@@ -302,3 +302,31 @@
   .products-section #productGrid .product-footnote { margin:6px 0; }
   .products-section #productGrid .product-photo-area { padding:6px; }
 }
+
+/* Botões e navegação inspirados nos padrões dos projetos Lovable, em CSS leve */
+:root{--touch-target:48px;--button-radius:999px;--card-radius:20px;--focus-ring:#b96f35}
+.add-order-button,.whatsapp-button,.secondary-button,.light-button,.weekly-deal-button{min-height:var(--touch-target);border-radius:var(--button-radius);font-weight:800;transition:transform .18s ease,box-shadow .18s ease,background .18s ease}
+.add-order-button{box-shadow:0 8px 18px rgb(90 53 36 / 16%)}
+.add-order-button:hover,.whatsapp-button:hover,.light-button:hover{transform:translateY(-1px)}
+.add-order-button:active,.whatsapp-button:active,.light-button:active{transform:translateY(0) scale(.99)}
+button:disabled{cursor:not-allowed;opacity:.55;transform:none!important;box-shadow:none!important}
+.icon-button,.filter-button,.quantity-control button{min-width:44px;min-height:44px}
+.product-card{border-radius:var(--card-radius)}
+.search-chips{max-width:1210px;margin:-8px auto 24px;padding:0 28px;display:flex;align-items:center;gap:8px;overflow-x:auto;scrollbar-width:none;color:var(--brown-2);font-size:13px;font-weight:700}
+.search-chips::-webkit-scrollbar{display:none}
+.search-chips span{flex:0 0 auto}
+.search-chips button{flex:0 0 auto;min-height:40px;padding:8px 14px;border:1px solid var(--line);border-radius:999px;background:var(--white);color:var(--brown);font-weight:800}
+.search-chips button:hover{background:#f3e3cf}
+.mobile-bottom-nav{display:none}
+@media(max-width:760px){
+  body{padding-bottom:calc(76px + env(safe-area-inset-bottom))}
+  .search-chips{padding-inline:14px}
+  .mobile-bottom-nav{position:fixed;z-index:60;left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(4,1fr);gap:4px;padding:6px;border:1px solid rgb(90 53 36 / 14%);border-radius:20px;background:rgb(255 250 243 / 96%);box-shadow:0 14px 34px rgb(72 43 25 / 22%);backdrop-filter:blur(12px)}
+  .mobile-bottom-nav a,.mobile-bottom-nav button{min-height:56px;border:0;border-radius:15px;background:transparent;color:var(--brown);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:11px;font-weight:800}
+  .mobile-bottom-nav span{font-size:18px;line-height:1}
+  .mobile-bottom-nav strong{min-width:20px;padding:1px 6px;border-radius:999px;background:var(--caramel);color:white;font-size:11px}
+  .mobile-bottom-nav a:active,.mobile-bottom-nav button:active{background:#f3e3cf}
+  .floating-cart{bottom:calc(92px + env(safe-area-inset-bottom))!important}
+  .back-to-top{bottom:calc(92px + env(safe-area-inset-bottom))!important}
+}
+@media(prefers-reduced-motion:reduce){.add-order-button,.whatsapp-button,.secondary-button,.light-button,.weekly-deal-button{transition:none}}

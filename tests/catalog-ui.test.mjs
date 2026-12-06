@@ -42,3 +42,10 @@ test('HTML não duplica o id inicio nem força Instagram em inglês', () => {
   assert.equal((index.match(/id="inicio"/g) || []).length, 1);
   assert.doesNotMatch(index + config, /hl=en/);
 });
+
+test('catálogo tem buscas populares e navegação inferior mobile', () => {
+  assert.match(index, /data-search-chip="Fátima"/);
+  assert.match(index, /class="mobile-bottom-nav"/);
+  assert.match(index, /id="bottomOrderCount"/);
+  assert.match(app, /data-search-chip/);
+});

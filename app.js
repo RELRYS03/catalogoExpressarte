@@ -131,6 +131,7 @@
     const totalUnits = entries.reduce((sum, entry) => sum + entry.quantity, 0);
     const total = entries.reduce((sum, entry) => sum + (entry.price ?? getProduct(entry.id).price) * entry.quantity, 0);
     orderCount.textContent = String(totalUnits);
+    const bottomOrderCount = $('#bottomOrderCount'); if (bottomOrderCount) bottomOrderCount.textContent = String(totalUnits);
     floatCount.textContent = `${totalUnits} item${totalUnits !== 1 ? 's' : ''}`;
     floatTotal.textContent = money(total);
     orderSummaryCount.textContent = totalUnits === 0 ? 'Nenhum item selecionado' : `${totalUnits} ${totalUnits === 1 ? 'unidade selecionada' : 'unidades selecionadas'}`;
@@ -544,7 +545,16 @@
     card.querySelector('.qty-plus').addEventListener('click', () => updateQuantity(card, state.quantities[card.dataset.productId] + 1));
     card.querySelector('.add-order-button').addEventListener('click', () => addProduct(card.dataset.productId));
   });
+  $$('[data-search-chip]').forEach(button => button.addEventListener('click', () => {
+    const term = button.dataset.searchChip;
+    $('#searchInput').value = term;
+    state.search = term;
+    setCategory('');
+    catalogTitle.focus({ preventScroll: true });
+    catalog.scrollIntoView({ block: 'start', behavior: 'instant' });
+  }));
   $('#openOrder').addEventListener('click', goToOrder);
+  $('#bottomOrder')?.addEventListener('click', goToOrder);
   $('#floatTrigger').addEventListener('click', goToOrder);
   $('#menuOrder').addEventListener('click', () => { $('#mobileMenu').hidden = true; $('#menuToggle').setAttribute('aria-expanded', 'false'); goToOrder(); });
   sendWhatsApp.addEventListener('click', sendOrder);

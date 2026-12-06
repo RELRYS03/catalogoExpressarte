@@ -17,7 +17,7 @@
   <title>Express'Arte | Catálogo de produtos</title>
   <link rel="icon" href="assets/expressarte-icon.svg" type="image/svg+xml">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="stylesheet" href="styles.css?v=nomes-produtos">
+  <link rel="stylesheet" href="styles.css?v=botoes-layout-visitantes">
   <link rel="stylesheet" href="product-details.css">
   <link rel="stylesheet" href="expressinho.css?v=loja-publica">
   <link rel="stylesheet" href="promotion-themes.css?v=5">
@@ -66,6 +66,15 @@
       </label>
       <button class="filter-button" id="clearSearch" aria-label="Limpar busca" title="Limpar busca"><svg viewBox="0 0 24 24"><path d="M4 6h16M7 12h10M10 18h4"/><circle cx="8" cy="6" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="12" cy="18" r="1.6"/></svg></button>
     </section>
+    <nav class="search-chips" aria-label="Buscas populares">
+      <span>Buscas populares:</span>
+      <button type="button" data-search-chip="Fátima">Fátima</button>
+      <button type="button" data-search-chip="Aparecida">Aparecida</button>
+      <button type="button" data-search-chip="chaveiro">Chaveiros</button>
+      <button type="button" data-search-chip="caneca">Canecas</button>
+      <button type="button" data-search-chip="Natal">Natal</button>
+      <button type="button" data-search-chip="porta-terço">Porta-terço</button>
+    </nav>
 
     <section class="promo-banner" aria-label="Área de promoção">
       <div class="promo-copy">
@@ -212,9 +221,15 @@
     <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5m-6 6 6-6 6 6"/></svg>
     Voltar ao topo
   </a>
+  <nav class="mobile-bottom-nav" aria-label="Atalhos da loja">
+    <a href="#categorias"><span aria-hidden="true">▦</span>Catálogo</a>
+    <a href="#destaques"><span aria-hidden="true">%</span>Promoções</a>
+    <button type="button" id="bottomOrder"><span aria-hidden="true">🛒</span>Pedido <strong id="bottomOrderCount">0</strong></button>
+    <a href="https://wa.me/5585991113799?text=Ol%C3%A1!%20Vim%20pelo%20cat%C3%A1logo%20da%20Express'Arte." target="_blank" rel="noopener noreferrer"><span aria-hidden="true">☎</span>WhatsApp</a>
+  </nav>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <script src="config.js?v=catalogo-revisado"></script>
-  <script src="app.js?v=catalogo-revisado"></script>
+  <script src="app.js?v=botoes-layout-visitantes"></script>
   <script src="product-details.js?v=nomes-produtos"></script>
   <script src="expressinho.js?v=medidas-produtos"></script>
 </body>
