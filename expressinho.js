@@ -189,7 +189,10 @@
             (product.madeToOrder ? ' · Sob encomenda' : '')).join('\n') +
           (choices.length === 1 ? '\nÉ essa a peça que você procura?'
             : '\nPode responder “a primeira” ou dizer o nome da peça.'),
-        actions: choices.filter(product => product.href).map(product => ({ label: 'Ver ' + product.name, href: product.href }))
+        actions: choices.flatMap(product => [
+            ...(product.href ? [{ label: 'Ver ' + product.name, href: product.href }] : []),
+            ...(product.priceCents ? [{ label: 'Incluir ' + product.name, add: () => shop.add(product.id, quantity || 1, product.priceCents, product.promotion) }] : [])
+          ])
       };
     }
 
@@ -242,7 +245,12 @@
 
   function shopFallback(message) {
     return { text: localAnswer(message),
-      actions: [contactAction('Olá! Tenho uma dúvida sobre o catálogo.\n' + message)].filter(Boolean) };
+      actions: [
+        { label: 'Ver promoções', prompt: 'Quais estão em promoção?' },
+        { label: 'Presente até R$ 40', prompt: 'Quero um presente até R$ 40' },
+        { label: 'Religiosos', prompt: 'Quais produtos religiosos vocês têm?' },
+        contactAction('Olá! Tenho uma dúvida sobre o catálogo.\n' + message)
+      ].filter(Boolean) };
   }
 
   async function getAnswer(message) {
@@ -296,6 +304,9 @@
             control.target = '_blank';
             control.rel = 'noopener noreferrer';
           }
+        } else if (action.prompt) {
+          control.type = 'button';
+          control.addEventListener('click', () => submitMessage(action.prompt));
         } else {
           control.type = 'button';
           control.addEventListener('click', () => {

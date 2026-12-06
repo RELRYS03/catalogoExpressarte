@@ -267,3 +267,9 @@
   }
   .expressinho-messages { max-height: 32vh; }
 }
+
+
+/* Expressinho vendedor: alvos maiores e ações claras no celular */
+.expressinho-quick-prompts button{min-height:40px;padding:9px 13px;font-size:12px}
+.expressinho-answer-actions :is(a,button){min-height:44px;display:inline-flex;align-items:center;justify-content:center}
+.expressinho-form input,.expressinho-send{min-height:48px}
