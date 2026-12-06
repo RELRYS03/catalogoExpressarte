@@ -1,6 +1,6 @@
 (() => {
   'use strict';
-  const config = window.EXPRESSARTE_CONFIG || { whatsappNumber: '', storeName: "Express'Arte", draftMode: true };
+  const config = window.EXPRESSARTE_CONFIG || { whatsappNumber: '', storeName: "Express'Arte", draftMode: false };
   if (location.origin === config.catalogPagesOrigin && 'serviceWorker' in navigator) {
     navigator.serviceWorker.register('/catalog-sw.js').catch(error => console.warn('Instalação do catálogo indisponível.', error));
   }
@@ -33,12 +33,42 @@
     toastTimeout = setTimeout(() => toast.classList.remove('show'), 2600);
   }
   function getProduct(id) { return products.find(p => p.id === id); }
+  function normalizeSearch(value) {
+    return String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+      .toLocaleLowerCase('pt-BR').replace(/[^a-z0-9]+/g, ' ').trim();
+  }
+  const searchSynonyms = new Map([
+    ['porta terco', 'porta rosario terco rosario'],
+    ['porta rosario', 'porta terco terco rosario'],
+    ['fatima', 'nossa senhora fatima religioso catolico'],
+    ['aparecida', 'nossa senhora aparecida religioso catolico'],
+    ['mini jesus', 'jesus religioso catolico'],
+    ['caneca', 'canecas presente personalizado'],
+    ['chaveiro', 'chaveiros lembrancinha'],
+    ['incensario', 'porta incenso incenso cascata']
+  ]);
+  function searchableText(card) {
+    const product = getProduct(card.dataset.productId);
+    const details = product?.details || {};
+    const base = normalizeSearch([
+      card.dataset.name, card.dataset.category, card.textContent,
+      product?.name, product?.category, details.description, details.tags
+    ].filter(Boolean).join(' '));
+    const extras = [...searchSynonyms.entries()]
+      .filter(([term]) => base.includes(term)).map(([, synonyms]) => synonyms).join(' ');
+    return base + ' ' + extras;
+  }
   function visibleProduct(card) {
     if (!catalogReady) return false;
-    const name = (card.dataset.name || '').toLocaleLowerCase('pt-BR');
     const category = card.dataset.category;
+    const terms = normalizeSearch(state.search).split(' ').filter(Boolean);
+    const text = terms.length ? searchableText(card) : '';
     return Boolean(state.search || state.category) &&
-      (!state.search || name.includes(state.search)) && (!state.category || category === state.category);
+      terms.every(term => text.includes(term)) && (!state.category || category === state.category);
+  }
+  function updateCategoryVisibility() {
+    const available = new Set($$('#productGrid .product-card').map(card => card.dataset.category));
+    $$('.category-item').forEach(button => { button.hidden = !available.has(button.dataset.category); });
   }
   function applyFilters() {
     catalog.hidden = !state.category && !state.search;
@@ -114,7 +144,7 @@
     }
     orderItems.innerHTML = entries.map(entry => {
       const product = getProduct(entry.id);
-      return `<div class="order-item"><div><div class="order-item-name">${escapeHtml(product.name)}</div><div class="order-item-detail">${entry.quantity} × ${money(entry.price ?? product.price)} · ${escapeHtml(entry.priceLabel || product.priceLabel || 'preço provisório')}${product.madeToOrder ? ' · Sob encomenda' : ''}</div></div><div class="order-item-total">${money(entry.quantity * (entry.price ?? product.price))}</div><button class="remove-item" type="button" data-remove="${escapeHtml(entry.key)}" aria-label="Remover ${escapeHtml(product.name)}">×</button></div>`;
+      return `<div class="order-item"><div><div class="order-item-name">${escapeHtml(product.name)}</div><div class="order-item-detail">${entry.quantity} × ${money(entry.price ?? product.price)} · ${escapeHtml(entry.priceLabel || product.priceLabel || 'preço atual')}${product.madeToOrder ? ' · Sob encomenda' : ''}</div></div><div class="order-item-total">${money(entry.quantity * (entry.price ?? product.price))}</div><button class="remove-item" type="button" data-remove="${escapeHtml(entry.key)}" aria-label="Remover ${escapeHtml(product.name)}">×</button></div>`;
     }).join('');
     $$('[data-remove]').forEach(button => button.addEventListener('click', () => {
       state.order.delete(button.dataset.remove);
@@ -219,16 +249,16 @@
     const source = sourceUrl
       ? '<a class="imported-source-link" href="' + escapeHtml(sourceUrl) + '" target="_blank" rel="noopener noreferrer">Ver modelo original ↗</a>'
       : '';
-    card.innerHTML = '<div class="product-photo-area"><span class="product-badge">SELECIONADO</span><div class="product-gallery">' + photo + '</div></div>' +
+    card.innerHTML = '<div class="product-photo-area"><span class="product-badge" hidden></span><div class="product-gallery">' + photo + '</div></div>' +
       '<div class="product-info"><span class="product-category-label"><span class="category-mini-icon">✦</span> ' + escapeHtml(category.toLocaleUpperCase('pt-BR')) + '</span>' +
       '<h3>' + escapeHtml(name) + '</h3>' +
       '<div class="price-line"><span class="price">' + (hasPrice ? money(price) : 'Consulte o valor') + '</span></div>' +
       '<div class="quantity-row"><span>Quantidade</span><div class="quantity-control"><button class="qty-minus" type="button" aria-label="Diminuir quantidade">−</button><output class="qty-value" aria-live="polite">1</output><button class="qty-plus" type="button" aria-label="Aumentar quantidade">+</button></div><span class="unit-label">un.</span></div>' +
       '<button class="add-order-button" type="button"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg> Incluir no pedido</button>' +
       '<details class="product-card-details"><summary>Ver detalhes</summary>' + renderProductDetails(details,
-        'Modelo selecionado pela Express’Arte. Consulte disponibilidade e prazo de produção.', true) +
+        'Peça em impressão 3D da Express’Arte. Consulte disponibilidade e prazo de produção.', true) +
       (author ? '<p class="product-author">Criador original: ' + escapeHtml(author) + '</p>' : '') +
-      '<p class="product-footnote">Produto selecionado para o catálogo. Preço e disponibilidade sujeitos à confirmação. ' + source + '</p></details></div>';
+      '<p class="product-footnote">Consulte disponibilidade e prazo de produção. ' + source + '</p></details></div>';
     showProductAvailability(card, product, details);
     productGrid.append(card);
     card.querySelector('.qty-minus').addEventListener('click', () => updateQuantity(card, state.quantities[id] - 1));
@@ -295,6 +325,7 @@
       if (removed.size) renderOrder();
       catalogReady = true;
       (data.categories || []).forEach(ensureCategoryButton);
+      updateCategoryVisibility();
       for (const edit of data.overrides || []) {
         const product = getProduct(edit.id);
         const card = $$('#productGrid .product-card').find(item => item.dataset.productId === edit.id);
@@ -337,9 +368,13 @@
         }
       }
       (Array.isArray(data.products) ? data.products : []).forEach(addImportedProduct);
+      updateCategoryVisibility();
       renderPromotions(data.promotions || []);
       applyFilters();
     } catch (error) {
+      catalogReady = true;
+      updateCategoryVisibility();
+      applyFilters();
       console.warn('Não foi possível atualizar os produtos importados do catálogo.', error);
     }
     await revealLinkedProduct();
@@ -469,10 +504,12 @@
     }
     const lines = entries.map(entry => {
       const product = getProduct(entry.id);
-      const offer = entry.key === entry.id ? '' : ` (${entry.priceLabel}: ${money(entry.price)} por unidade)`;
-      return `• ${product.name} — ${entry.quantity} ${entry.quantity === 1 ? 'unidade' : 'unidades'}${offer}${product.madeToOrder ? ' — Sob encomenda' : ''}`;
+      const unitPrice = entry.price ?? product.price;
+      const offer = entry.key === entry.id ? '' : ` (${entry.priceLabel})`;
+      return `• ${product.name}${offer} — ${entry.quantity} ${entry.quantity === 1 ? 'unidade' : 'unidades'} × ${money(unitPrice)} = ${money(unitPrice * entry.quantity)}${product.madeToOrder ? ' — Sob encomenda' : ''}`;
     });
-    const message = `Olá! Gostaria de pedir:\n\n${lines.join('\n')}\n\nPode confirmar a disponibilidade e o valor final, por favor?`;
+    const subtotal = entries.reduce((sum, entry) => sum + (entry.price ?? getProduct(entry.id).price) * entry.quantity, 0);
+    const message = `Olá! Gostaria de pedir:\n\n${lines.join('\n')}\n\nSubtotal dos produtos: ${money(subtotal)}\n\nNome:\nBairro/cidade:\nRetirada ou entrega:\nForma de pagamento:\nCor/personalização/observação:\n\nPode confirmar disponibilidade, prazo e valor final, por favor?`;
     window.open(`https://wa.me/${number}?text=${encodeURIComponent(message)}`, '_blank', 'noopener,noreferrer');
   }
   function goToOrder() { $('#orderPanel').scrollIntoView({ behavior: 'smooth', block: 'start' }); }
@@ -492,7 +529,7 @@
   });
   $$('.category-item').forEach(button => button.addEventListener('click', () => browseCategory(button.dataset.category)));
   $('#searchInput').addEventListener('input', event => {
-    state.search = event.target.value.trim().toLocaleLowerCase('pt-BR');
+    state.search = event.target.value.trim();
     setCategory('');
   });
   $('#searchInput').addEventListener('keydown', event => {
@@ -519,8 +556,9 @@
     $('#menuToggle').setAttribute('aria-expanded', String(!menu.hidden));
   });
   $$('#mobileMenu a').forEach(link => link.addEventListener('click', () => { $('#mobileMenu').hidden = true; $('#menuToggle').setAttribute('aria-expanded', 'false'); }));
-  $('#whatsappNote').textContent = config.whatsappNumber ? 'O WhatsApp abrirá com os produtos e quantidades para você confirmar o pedido. Preços ainda provisórios.' : 'Falta configurar o número da loja em config.js.';
+  $('#whatsappNote').textContent = config.whatsappNumber ? 'O WhatsApp abrirá com itens, quantidades, preços e subtotal. Entrega ou retirada, prazo e pagamento são confirmados na conversa.' : 'Falta configurar o número da loja em config.js.';
   renderOrder();
+  updateCategoryVisibility();
   applyFilters();
   window.addEventListener('hashchange', revealLinkedProduct);
   const catalogLoaded = loadApprovedImports();
