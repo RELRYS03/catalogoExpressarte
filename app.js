@@ -238,6 +238,8 @@
     const price = hasPrice ? Math.max(0, Number(item.price_cents) / 100) : 0;
     const priceLabel = hasPrice ? 'preço informado' : 'consulte o valor';
     const details = JSON.parse(item.details_json || '{}');
+    const approvedDescription = (window.EXPRESSARTE_DESCRIPTIONS || {})[id];
+    if (!details.description && approvedDescription) details.description = approvedDescription;
     const product = { id, name, category, price, priceLabel, cover: imageUrl, draft: false, details };
     products.push(product);
     state.quantities[id] = 1;
@@ -588,7 +590,7 @@
       return !best || current.price_cents < best.price_cents ? current : best;
     }, null);
     return {
-      id: product.id, name: product.name, category: product.category, madeToOrder: product.madeToOrder === true,
+      id: product.id, name: product.name, category: product.category, cover: product.cover || '', madeToOrder: product.madeToOrder === true,
       description: product.details?.description || '',
       dimensions: product.details?.dimensions || '',
       leadTime: product.details?.leadTime || '',

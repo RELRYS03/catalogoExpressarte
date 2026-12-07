@@ -19,7 +19,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="stylesheet" href="styles.css?v=botoes-layout-visitantes">
   <link rel="stylesheet" href="product-details.css">
-  <link rel="stylesheet" href="expressinho.css?v=expressinho-vendedor">
+  <link rel="stylesheet" href="expressinho.css?v=expressinho-melhorias">
   <link rel="stylesheet" href="promotion-themes.css?v=5">
 </head>
 <body>
@@ -219,6 +219,17 @@
       <input id="expressinhoInput" type="text" maxlength="600" placeholder="Escreva sua dúvida..." autocomplete="off">
       <button class="expressinho-send" id="expressinhoSend" type="submit">Enviar</button>
     </form>
+    <div class="expressinho-owner">
+      <button class="expressinho-owner-toggle" id="expressinhoUnansweredToggle" type="button" aria-expanded="false">Dúvidas sem resposta (<span id="expressinhoUnansweredCount">0</span>)</button>
+      <div class="expressinho-unanswered" id="expressinhoUnanswered" hidden>
+        <p class="expressinho-unanswered-note">Perguntas que o Expressinho não soube responder neste aparelho. Nada é salvo como fato sem a aprovação da loja.</p>
+        <ul id="expressinhoUnansweredList"></ul>
+        <div class="expressinho-unanswered-actions">
+          <button type="button" id="expressinhoUnansweredCopy">Copiar lista</button>
+          <button type="button" id="expressinhoUnansweredClear">Limpar</button>
+        </div>
+      </div>
+    </div>
   </section>
 
   <a class="back-to-top" href="#inicio">
@@ -233,8 +244,9 @@
   </nav>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <script src="config.js?v=catalogo-revisado"></script>
+  <script src="product-descriptions.js?v=expressinho-fichas"></script>
   <script src="app.js?v=botoes-layout-visitantes"></script>
   <script src="product-details.js?v=nomes-produtos"></script>
-  <script src="expressinho.js?v=expressinho-vendedor"></script>
+  <script src="expressinho.js?v=expressinho-melhorias"></script>
 </body>
 </html>
