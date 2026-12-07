@@ -25,6 +25,34 @@
   let pendingQuantity = null;
   let awaitingMeasurements = false;
 
+  /* Dúvidas sem resposta: ficam só neste aparelho (localStorage), para a loja
+     revisar e aprovar as respostas. Nada é salvo como fato permanente. */
+  const UNANSWERED_KEY = 'expressinho-duvidas-sem-resposta-v1';
+  const UNANSWERED_LIMIT = 50;
+  function loadUnanswered() {
+    try {
+      const list = JSON.parse(localStorage.getItem(UNANSWERED_KEY) || '[]');
+      return Array.isArray(list) ? list : [];
+    } catch { return []; }
+  }
+  function saveUnanswered(list) {
+    try { localStorage.setItem(UNANSWERED_KEY, JSON.stringify(list.slice(0, UNANSWERED_LIMIT))); } catch { /* armazenamento indisponível */ }
+  }
+  function recordUnanswered(message) {
+    const text = String(message || '').trim().slice(0, 200);
+    if (!text) return;
+    const normalized = normalize(text);
+    if (/^(?:oi+|ola+|bom dia|boa tarde|boa noite|obrigad[oa]|valeu|tchau|adeus|ate mais|ok|certo|beleza)$/.test(normalized)) return;
+    const key = normalized.replace(/[^a-z0-9]+/g, ' ').trim();
+    if (!key) return;
+    const list = loadUnanswered();
+    const found = list.find(item => item.key === key);
+    if (found) { found.count += 1; found.last = new Date().toISOString().slice(0, 10); }
+    else list.unshift({ key, text, count: 1, last: new Date().toISOString().slice(0, 10) });
+    saveUnanswered(list);
+    updateUnansweredButton();
+  }
+
   const status = $('#expressinhoStatus');
   const money = cents => (cents / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
@@ -60,6 +88,27 @@
     return bubble;
   }
 
+  function addPhotos(bubble, photos) {
+    if (!photos || !photos.length) return;
+    const row = document.createElement('div');
+    row.className = 'expressinho-photos';
+    photos.slice(0, 4).forEach(photo => {
+      if (photo.src) {
+        const img = document.createElement('img');
+        img.src = photo.src;
+        img.alt = photo.name ? 'Foto de ' + photo.name : 'Foto do produto';
+        img.loading = 'lazy';
+        row.appendChild(img);
+      } else {
+        const missing = document.createElement('div');
+        missing.className = 'expressinho-photo-missing';
+        missing.textContent = 'Imagem não disponível';
+        row.appendChild(missing);
+      }
+    });
+    bubble.appendChild(row);
+  }
+
   const ignoredWords = new Set(('oi ola eu e o a os as um uma de da do das dos no na em por para com que quero gostaria pedir fazer ' +
     'preciso comprar encomendar encomenda valor preco quanto fica sai custa tem voce voces consegue conseguir mostrar ver me ' +
     'produto item preco pedido unidade peca qual quais esse essa isto isso deles dele dela mesmo agora pode ' +
@@ -90,6 +139,8 @@
 
     const promoOnly = /\b(?:promocao|promocoes|ofertas?)\b/.test(text);
     const gift = /\b(?:presentes?|presentear|lembrancinhas?)\b/.test(text);
+    const christmas = /\b(?:natal|noel|presepio|papainoel)\b/.test(text);
+    const religious = /\b(?:religios[oa]s?|oracao|santa|santo|nossa senhora|aparecida|fatima|terco|rosario|sagrada)\b/.test(text);
     const explicitMeasurements = measurementQuestion.test(text);
     const listRequested = /\b(?:quais|ver|mostrar|listar)\s+(?:os\s+)?(?:produtos|itens)\b|\b(?:voces? (?:vende|vendem|tem)|catalogo)\b/.test(text);
     const budget = text.match(/\bate\s*(?:r\$\s*)?(\d+(?:\.\d{3})*(?:,\d{1,2})?)(?![\d.,/])/);
@@ -104,6 +155,11 @@
     awaitingMeasurements = false;
     const query = delivery ? text.replace(normalize(delivery), ' ') : text;
     const terms = [...new Set(words(query).filter(word => word.length > 2 && !ignoredWords.has(word)))];
+    /* Ocasião amplia a busca: "natal" casa também com "presépio"/"noel" e termos
+       de fé casam com a categoria Religiosos — sem isso, "quero um terço" ou
+       "algo de natal" não achavam produtos que existem no catálogo. */
+    const matchTerms = [...terms];
+    if (christmas) for (const term of ['natal', 'presepio', 'noel']) if (!matchTerms.includes(term)) matchTerms.push(term);
     const generalFigure = measurements && terms.length > 0 && terms.every(term => figureWords.has(term));
     if (/^(?:oi+|ola+|bom dia|boa tarde|boa noite)[!?.\s]*$/.test(text)) {
       return { text: 'Oi! Posso te ajudar a achar uma peça ou escolher um presente. Você já tem algo em mente ou quer me dizer quanto pretende gastar?' };
@@ -122,8 +178,9 @@
     let matches = products.map(product => {
       const name = words(product.name);
       const category = words(product.category || '');
-      const matched = terms.filter(term => name.includes(term) || category.includes(term)).length;
-      const score = matched * 3 + terms.filter(term => name.includes(term)).length;
+      const matched = matchTerms.filter(term => name.includes(term) || category.includes(term)).length +
+        (religious && normalize(product.category || '') === 'religiosos' ? 1 : 0);
+      const score = matched * 3 + matchTerms.filter(term => name.includes(term)).length;
       return { product, matched, score };
     }).filter(item => item.matched > 0).sort((a, b) => b.score - a.score);
     if (matches.length) {
@@ -154,11 +211,12 @@
     if (gift && matches.every(item => !item.matched)) {
       matches = products.map(product => ({ product })).sort((a, b) => {
         const usualGift = item => /\b(?:presentes?|lembrancinhas?|chaveiros?|canecas?)\b/.test(normalize(item.product.category || ''));
-        return Number(usualGift(b)) - Number(usualGift(a));
+        return Number(usualGift(b)) - Number(usualGift(a)) ||
+          (a.product.priceCents === null ? Infinity : a.product.priceCents) - (b.product.priceCents === null ? Infinity : b.product.priceCents);
       });
     }
 
-    const matchingProducts = matches.map(item => item.product).filter(product =>
+    let matchingProducts = matches.map(item => item.product).filter(product =>
       (!promoOnly || product.promotion) &&
       (budgetCents === null || (product.priceCents !== null && product.priceCents * (quantity || 1) <= budgetCents)));
     if (!matchingProducts.length) {
@@ -167,13 +225,25 @@
         return { text: 'Qual peça você quer medir? Mande o nome como aparece no catálogo. Se for uma figure, pode me dizer o nome do personagem.' };
       }
       if (quantity !== null && !matches.length) return { text: 'Qual produto você quer e em qual quantidade? Pode escrever o nome como aparece no catálogo.' };
-      if (matches.length || promoOnly || budgetCents !== null || listRequested) return { text: 'Não encontrei produtos publicados que atendam a esse pedido. Tente outro nome ou valor.' };
+      if (matches.length || promoOnly || budgetCents !== null || listRequested) {
+        recordUnanswered(message);
+        return { text: 'Não encontrei produtos publicados que atendam a esse pedido. Tente outro nome ou valor.' };
+      }
       if (/\b(?:frete|entrega|retirada)\b/.test(text)) return { text: 'O frete, a entrega e a retirada precisam ser confirmados com a loja. Para agilizar, informe seu CEP e a peça que quer pedir.',
         actions: [contactAction('Olá! Gostaria de consultar a entrega ou retirada.\n' + message)].filter(Boolean) };
       return null;
     }
     if (matchingProducts.length > 1 || generalFigure) {
-      const choices = matchingProducts.slice(0, 4);
+      const ordered = [...matchingProducts].sort((a, b) => {
+        if (gift) {
+          const usualGift = item => /\b(?:presentes?|lembrancinhas?|chaveiros?|canecas?)\b/.test(normalize(item.category || ''));
+          const byGift = Number(usualGift(b)) - Number(usualGift(a));
+          if (byGift) return byGift;
+        }
+        return Number(Boolean(b.promotion)) - Number(Boolean(a.promotion)) ||
+          (a.priceCents === null ? Infinity : a.priceCents) - (b.priceCents === null ? Infinity : b.priceCents);
+      });
+      const choices = ordered.slice(0, 4);
       lastChoices = choices.map(product => product.id);
       pendingQuantity = quantity;
       lastProductId = '';
@@ -189,6 +259,7 @@
             (product.madeToOrder ? ' · Sob encomenda' : '')).join('\n') +
           (choices.length === 1 ? '\nÉ essa a peça que você procura?'
             : '\nPode responder “a primeira” ou dizer o nome da peça.'),
+        photos: choices.map(product => ({ src: product.cover || '', name: product.name })),
         actions: choices.flatMap(product => [
             ...(product.href ? [{ label: 'Ver ' + product.name, href: product.href }] : []),
             ...(product.priceCents ? [{ label: 'Incluir ' + product.name, add: () => shop.add(product.id, quantity || 1, product.priceCents, product.promotion) }] : [])
@@ -201,6 +272,10 @@
     if (lastChoices.includes(product.id)) quantity ??= pendingQuantity;
     lastChoices = [];
     pendingQuantity = null;
+    /* "Ver mais" só aparece quando há outra peça na mesma categoria — sem isso,
+       numa categoria de 1 produto o botão repetia a mesma resposta em loop. */
+    const moreInCategory = products.some(item => item.id !== product.id && item.category === product.category);
+    const moreAction = moreInCategory ? { label: 'Ver mais de ' + product.category, prompt: 'Quais produtos de ' + product.category + ' vocês têm?' } : null;
     const units = quantity || 1;
     const unitText = units + (units === 1 ? ' unidade' : ' unidades');
     const price = product.priceCents;
@@ -208,10 +283,12 @@
     if (measurements && quantity === null && !quote && !asksPrice) {
       if (product.dimensions) {
         return { text: product.name + ' — Medidas cadastradas: ' + product.dimensions,
+          photos: [{ src: product.cover || '', name: product.name }],
           actions: [productAction].filter(Boolean) };
       }
       const contact = contactAction('Olá! Qual é a altura e quais são as medidas da peça ' + product.name + '?');
       return { text: 'As medidas de ' + product.name + ' ainda não estão cadastradas. Posso te levar ao WhatsApp com o nome da peça para você confirmar com a loja.',
+        photos: [{ src: product.cover || '', name: product.name }],
         actions: [productAction, contact].filter(Boolean) };
     }
     const detail = product.name + ' — ' + (price === null ? 'preço sob consulta' : money(price) + ' por unidade') +
@@ -226,18 +303,21 @@
       const contact = contactAction('Olá! Gostaria de consultar a Express’Arte sobre ' + product.name + '.\nQuantidade: ' +
         unitText + '.' + date + '\nMinha dúvida: ' + message);
       return { text: detail + total + dimensions + leadTime + about + (product.madeToOrder ? '\nProduto sob encomenda.' : '') +
-        '\nA loja pode confirmar disponibilidade, prazo e condições pelo WhatsApp.', actions: [productAction, contact].filter(Boolean) };
+        '\nA loja pode confirmar disponibilidade, prazo e condições pelo WhatsApp.',
+        photos: [{ src: product.cover || '', name: product.name }],
+        actions: [productAction, moreAction, contact].filter(Boolean) };
     }
     return {
       text: detail + total + dimensions + about + (product.madeToOrder ? '\nProduto sob encomenda. Confirme o prazo com a loja.' : '\nA loja confirma a disponibilidade ao receber o pedido.'),
-      actions: [productAction, { label: product.madeToOrder ? 'Incluir como encomenda' : 'Incluir no pedido', add: () => shop.add(product.id, units, price, product.promotion) }].filter(Boolean)
+      photos: [{ src: product.cover || '', name: product.name }],
+      actions: [productAction, moreAction, { label: product.madeToOrder ? 'Incluir como encomenda' : 'Incluir no pedido', add: () => shop.add(product.id, units, price, product.promotion) }].filter(Boolean)
     };
   }
 
   function localAnswer(message) {
     const text = message.toLocaleLowerCase('pt-BR');
     if (/\b(aprender|memorizar|guardar|ensinar|corrigir|lembrar|memória|memoria)\b/.test(text)) {
-      return 'Nesta primeira versão, eu ainda não salvo novas informações como memória permanente. Posso usar esta conversa enquanto o painel estiver aberto, mas uma correção só vira conhecimento duradouro quando a equipe a aprovar e cadastrar na base. Isso evita guardar informação errada.';
+      return 'Eu ainda não salvo novas informações como memória permanente. As perguntas que eu não sei responder ficam guardadas neste aparelho, na lista “Dúvidas sem resposta” no fim do painel, para a loja revisar e aprovar as respostas. Uma correção só vira conhecimento duradouro quando a equipe aprovar e cadastrar na base. Isso evita guardar informação errada.';
     }
 
     return 'Me diga o nome do produto ou a categoria. Posso procurar ofertas e calcular pedidos com várias unidades. Para uma dúvida específica, fale com a loja pelo WhatsApp.';
@@ -256,7 +336,10 @@
   async function getAnswer(message) {
     const answer = await shopAnswer(message);
     if (answer) return answer;
-    if (!endpoint) return shopFallback(message);
+    if (!endpoint) {
+      recordUnanswered(message);
+      return shopFallback(message);
+    }
 
     const response = await fetch(endpoint, {
       method: 'POST',
@@ -286,11 +369,13 @@
     try {
       answer = await getAnswer(message);
     } catch {
+      recordUnanswered(message);
       answer = shopFallback(message);
     }
 
     pending.remove();
     const bubble = addMessage(answer.text, 'assistant');
+    addPhotos(bubble, answer.photos);
     if (answer.actions?.length) {
       const actions = document.createElement('div');
       actions.className = 'expressinho-answer-actions';
@@ -335,6 +420,60 @@
     event.preventDefault();
     submitMessage(input.value);
   });
+
+  /* Lista de dúvidas sem resposta (só neste aparelho) */
+  const unansweredToggle = $('#expressinhoUnansweredToggle');
+  const unansweredSection = $('#expressinhoUnanswered');
+  const unansweredList = $('#expressinhoUnansweredList');
+  const unansweredCount = $('#expressinhoUnansweredCount');
+  const unansweredCopy = $('#expressinhoUnansweredCopy');
+  const unansweredClear = $('#expressinhoUnansweredClear');
+  function updateUnansweredButton() {
+    if (!unansweredCount) return;
+    unansweredCount.textContent = String(loadUnanswered().length);
+  }
+  function renderUnanswered() {
+    if (!unansweredList) return;
+    unansweredList.innerHTML = '';
+    const list = loadUnanswered();
+    if (!list.length) {
+      const empty = document.createElement('li');
+      empty.textContent = 'Nenhuma dúvida sem resposta por enquanto.';
+      unansweredList.appendChild(empty);
+      return;
+    }
+    list.forEach(item => {
+      const row = document.createElement('li');
+      row.textContent = item.text + ' (' + item.count + '× · ' + item.last + ')';
+      unansweredList.appendChild(row);
+    });
+  }
+  if (unansweredToggle && unansweredSection) {
+    unansweredToggle.addEventListener('click', () => {
+      const open = unansweredSection.hidden;
+      unansweredSection.hidden = !open;
+      unansweredToggle.setAttribute('aria-expanded', String(open));
+      if (open) renderUnanswered();
+    });
+  }
+  if (unansweredCopy) unansweredCopy.addEventListener('click', async () => {
+    const list = loadUnanswered();
+    const text = list.map(item => '- ' + item.text + ' (' + item.count + '×, ' + item.last + ')').join('\n') || 'Nenhuma dúvida sem resposta.';
+    try {
+      await navigator.clipboard.writeText(text);
+      unansweredCopy.textContent = 'Copiado';
+    } catch {
+      unansweredCopy.textContent = 'Não foi possível copiar';
+    }
+    setTimeout(() => { unansweredCopy.textContent = 'Copiar lista'; }, 2000);
+  });
+  if (unansweredClear) unansweredClear.addEventListener('click', () => {
+    if (!window.confirm('Apagar todas as dúvidas sem resposta?')) return;
+    saveUnanswered([]);
+    renderUnanswered();
+    updateUnansweredButton();
+  });
+  updateUnansweredButton();
   document.addEventListener('keydown', event => {
     if (event.key === 'Escape' && !panel.hidden) closePanel();
   });

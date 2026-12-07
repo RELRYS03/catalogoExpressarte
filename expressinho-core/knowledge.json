@@ -34,6 +34,62 @@
       "published": false,
       "notes": "A imagem enviada informa 83 g, cerca de 3 horas e uma placa. Pesquisa de mercado encontrou referências de R$ 38,90 para bandeja porta-rosário semelhante e R$ 49,90 para bandeja Nossa Senhora Aparecida de 13 cm. Foto própria do produto ainda precisa ser enviada. Preço atualizado para R$ 35,85 conforme o resultado informado da Calculadora Express'Arte; valor permanece sujeito à aprovação antes da publicação.",
       "pricingSource": "Calculadora Express'Arte"
+    },
+    {
+      "id": "ea495197-b84d-41ba-9c12-928c8855ab0a",
+      "name": "Presépio de Natal – Parte 2",
+      "category": "Religiosos",
+      "description": "Peça religiosa de Natal impressa em 3D para compor o presépio.",
+      "priceBRL": 39.99,
+      "status": "publicado",
+      "published": true,
+      "notes": "Descrição aprovada a partir de nome, categoria e preço da API pública do catálogo (2026-12-06). Dimensões, material e prazo ainda não confirmados."
+    },
+    {
+      "id": "ddded041-7194-4080-a067-efa2b5987434",
+      "name": "Presépio em Estilo Tricô",
+      "category": "Religiosos",
+      "description": "Presépio de Natal em estilo tricô, peça religiosa impressa em 3D.",
+      "priceBRL": 22.99,
+      "status": "publicado",
+      "published": true,
+      "notes": "Descrição aprovada a partir de nome, categoria e preço da API pública do catálogo (2026-12-06). Dimensões, material e prazo ainda não confirmados."
+    },
+    {
+      "id": "4745a291-6ab0-41cd-a02f-c4d943a8acec",
+      "name": "Sagrada Família em Coração",
+      "category": "Religiosos",
+      "description": "Sagrada Família em formato de coração, peça religiosa impressa em 3D.",
+      "priceBRL": 75.99,
+      "status": "publicado",
+      "published": true,
+      "notes": "Descrição aprovada a partir de nome, categoria e preço da API pública do catálogo (2026-12-06). Dimensões, material e prazo ainda não confirmados."
+    },
+    {
+      "id": "f16b33c8-ea91-4e9e-95c0-6a342000f5f0",
+      "name": "Grinch",
+      "category": "FIGURE",
+      "description": "Figure do Grinch com 26 cm de altura.",
+      "specifications": {
+        "dimensions": "26cm"
+      },
+      "priceBRL": 89.9,
+      "status": "publicado",
+      "published": true,
+      "notes": "Descrição e dimensão confirmadas na API pública do catálogo (2026-12-06). Material e prazo ainda não confirmados."
+    },
+    {
+      "id": "98a00c09-4c8a-4bf3-aca4-f69dd4d6bf9d",
+      "name": "Jedi Mickey",
+      "category": "FIGURE",
+      "description": "Figure do Jedi Mickey com 21 cm de altura.",
+      "specifications": {
+        "dimensions": "21 CM"
+      },
+      "priceBRL": 84.99,
+      "status": "publicado",
+      "published": true,
+      "notes": "Descrição e dimensão confirmadas na API pública do catálogo (2026-12-06). Material e prazo ainda não confirmados."
     }
   ],
   "assistantRules": [
