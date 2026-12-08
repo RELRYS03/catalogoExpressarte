@@ -25,8 +25,10 @@
   let pendingQuantity = null;
   let awaitingMeasurements = false;
 
-  /* Dúvidas sem resposta: ficam só neste aparelho (localStorage), para a loja
-     revisar e aprovar as respostas. Nada é salvo como fato permanente. */
+  /* Dúvidas sem resposta: ficam neste aparelho (localStorage) e são enviadas
+     à loja (só o texto da pergunta, sem nenhum outro dado do visitante),
+     para a loja revisar e aprovar as respostas. Nada vira fato permanente
+     sem aprovação da loja. */
   const UNANSWERED_KEY = 'expressinho-duvidas-sem-resposta-v1';
   const UNANSWERED_LIMIT = 50;
   function loadUnanswered() {
@@ -51,6 +53,27 @@
     else list.unshift({ key, text, count: 1, last: new Date().toISOString().slice(0, 10) });
     saveUnanswered(list);
     updateUnansweredButton();
+    reportUnansweredToServer(message);
+  }
+
+  /* Envio da dúvida ao servidor (best-effort, fire-and-forget): só o texto da
+     pergunta, no máximo 1 vez por pergunta normalizada por sessão. Se falhar
+     ou estiver offline, nada muda para o visitante — o registro local e o
+     WhatsApp continuam funcionando. */
+  const reportedUnanswered = new Set();
+  function reportUnansweredToServer(message) {
+    const question = String(message || '').trim();
+    if (question.length < 3 || question.length > 600) return;
+    const key = normalize(question).replace(/[^a-z0-9]+/g, ' ').trim();
+    if (!key || reportedUnanswered.has(key)) return;
+    reportedUnanswered.add(key);
+    try {
+      fetch('/import-api/api/expressinho/questions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ question })
+      }).catch(() => { /* envio best-effort: a dúvida já está registrada localmente */ });
+    } catch { /* fetch indisponível */ }
   }
 
   const status = $('#expressinhoStatus');
@@ -122,6 +145,46 @@
   const words = text => (normalize(text).match(/[a-z]+/g) || []).map(word => word === 'quais' ? 'qual' : word.replace(/oes$/, 'ao').replace(/s$/, ''));
   const figureWords = new Set(['action', 'figure', 'figura', 'miniatura', 'estatueta', 'boneco', 'boneca', 'colecionavel', 'colecionavei']);
   const measurementQuestion = /\b(?:medem?|medindo|medidas?|dimens(?:ao|oes)|tamanhos?|alturas?|larguras?|comprimentos?|centimetros?|milimetros?|cm|mm)\b|\b(?:quao|(?:quanto|quanta) (?:e|fica)) (?:alto|alta|largo|larga|grande)\b/;
+
+  /* Respostas aprovadas pela loja: buscadas uma vez por sessão (lazy, na
+     primeira vez que as regras não souberem responder) e guardadas em
+     memória. Falha silenciosa vira lista vazia — o fluxo normal continua. */
+  const APPROVED_ANSWERS_URL = '/import-api/api/expressinho/answers';
+  let approvedAnswersCache = null;
+  let approvedAnswersPromise = null;
+  function loadApprovedAnswers() {
+    if (approvedAnswersCache) return Promise.resolve(approvedAnswersCache);
+    if (!approvedAnswersPromise) {
+      const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const timeoutId = controller ? setTimeout(() => controller.abort(), 5000) : null;
+      approvedAnswersPromise = fetch(APPROVED_ANSWERS_URL, controller ? { signal: controller.signal } : undefined)
+        .then(response => (response.ok ? response.json() : null))
+        .then(data => {
+          const list = Array.isArray(data && data.answers) ? data.answers : [];
+          approvedAnswersCache = list.filter(item => item && typeof item.question === 'string' &&
+            typeof item.answer === 'string' && item.question.trim() && item.answer.trim());
+          return approvedAnswersCache;
+        })
+        .catch(() => { approvedAnswersCache = []; return approvedAnswersCache; })
+        .finally(() => { if (timeoutId) clearTimeout(timeoutId); });
+    }
+    return approvedAnswersPromise;
+  }
+  const significantTerms = text => [...new Set(words(text).filter(word => word.length > 2 && !ignoredWords.has(word)))];
+  const normalizedKey = text => normalize(text).replace(/[^a-z0-9]+/g, ' ').trim();
+  function findApprovedAnswer(message, answers) {
+    const list = Array.isArray(answers) ? answers : [];
+    if (!list.length) return null;
+    const messageTerms = significantTerms(message);
+    for (const item of list) {
+      if (normalizedKey(item.question) === normalizedKey(message)) return item.answer;
+      const questionTerms = significantTerms(item.question);
+      if (!questionTerms.length || !messageTerms.length) continue;
+      const covers = (needles, haystack) => needles.every(term => haystack.includes(term));
+      if (covers(questionTerms, messageTerms) || covers(messageTerms, questionTerms)) return item.answer;
+    }
+    return null;
+  }
 
   function contactAction(message) {
     const number = String(config.whatsappNumber || '').replace(/\D/g, '');
@@ -317,7 +380,7 @@
   function localAnswer(message) {
     const text = message.toLocaleLowerCase('pt-BR');
     if (/\b(aprender|memorizar|guardar|ensinar|corrigir|lembrar|memória|memoria)\b/.test(text)) {
-      return 'Eu ainda não salvo novas informações como memória permanente. As perguntas que eu não sei responder ficam guardadas neste aparelho, na lista “Dúvidas sem resposta” no fim do painel, para a loja revisar e aprovar as respostas. Uma correção só vira conhecimento duradouro quando a equipe aprovar e cadastrar na base. Isso evita guardar informação errada.';
+      return 'Quando eu não sei responder, eu anoto a sua pergunta para a loja revisar — ela fica na lista “Dúvidas sem resposta” no fim do painel e também é enviada à loja. A equipe da Express’Arte confere e cadastra a resposta aprovada; só depois disso eu passo a responder perguntas iguais. Nada vira resposta automática por conta própria: tudo precisa da aprovação da loja.';
     }
 
     return 'Me diga o nome do produto ou a categoria. Posso procurar ofertas e calcular pedidos com várias unidades. Para uma dúvida específica, fale com a loja pelo WhatsApp.';
@@ -336,6 +399,8 @@
   async function getAnswer(message) {
     const answer = await shopAnswer(message);
     if (answer) return answer;
+    const approved = findApprovedAnswer(message, await loadApprovedAnswers());
+    if (approved) return { text: approved + '\n(Resposta conferida pela Express’Arte.)' };
     if (!endpoint) {
       recordUnanswered(message);
       return shopFallback(message);

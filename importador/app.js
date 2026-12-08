@@ -445,6 +445,7 @@
       updateAdminControls();
       say(remember ? 'Sessão lembrada neste aparelho.' : 'Sessão iniciada.', 'success');
       await loadQueue();
+      await loadQuestions();
     } catch (error) {
       feedback.textContent = error.message || 'Não foi possível entrar.';
       feedback.hidden = false;
@@ -474,6 +475,7 @@
     $('adminToken').value = '';
     updateAdminControls();
     loadQueue();
+    loadQuestions();
     say('Você saiu do Importador.');
   }
   async function checkHealth() {
@@ -1244,6 +1246,170 @@
       }
     }
   }
+  let questionsLoad = 0;
+  const questionStatusLabel = { pending: 'AGUARDANDO RASCUNHO', draft: 'RASCUNHO PRONTO' };
+
+  function formatQuestionDate(value) {
+    const text = String(value);
+    const date = new Date(text.includes('T') ? text : text.replace(' ', 'T') + 'Z');
+    return Number.isNaN(date.getTime()) ? '' : date.toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
+  }
+
+  function renderQuestionCard(question) {
+    const status = questionStatusLabel[question.status] || 'AGUARDANDO RASCUNHO';
+    const draft = typeof question.draft_answer === 'string' ? question.draft_answer : '';
+    const date = formatQuestionDate(question.created_at);
+    return '<article class="queue-card" data-id="' + escapeHtml(question.id) + '">' +
+      '<div class="queue-image-placeholder">Dúvida</div>' +
+      '<div class="queue-content"><strong class="queue-title">' + escapeHtml(question.question) + '</strong>' +
+      '<div class="queue-meta">' + escapeHtml(date || 'Sem data registrada') + '</div>' +
+      '<span class="queue-status" data-status-pill>' + status + '</span>' +
+      '<fieldset class="edit-product-details"><legend>Resposta <span class="queue-status" data-draft-badge' + (draft ? '' : ' hidden') + '>RASCUNHO</span></legend>' +
+      '<textarea rows="4" maxlength="2000" data-draft-answer placeholder="Gere um rascunho com a IA grátis ou escreva a resposta aqui.">' + escapeHtml(draft) + '</textarea></fieldset>' +
+      '<p class="hint">Revise o texto antes de aprovar. O rascunho é só uma sugestão da IA grátis.</p>' +
+      '<p class="hint" role="status"></p></div>' +
+      '<div class="queue-actions">' +
+      '<button class="secondary-button" type="button" data-generate-draft>Gerar rascunho (IA grátis)</button>' +
+      '<button class="queue-approve" type="button" data-approve-question>Aprovar resposta</button>' +
+      '<button class="queue-reject" type="button" data-delete-question>Excluir</button>' +
+      '</div></article>';
+  }
+
+  function refreshQuestionsEmptyState() {
+    const list = $('questionsList');
+    if (!list.querySelector('.queue-card')) {
+      list.innerHTML = '<div class="queue-empty">Nenhuma dúvida pendente ou em rascunho.</div>';
+    }
+  }
+
+  async function loadQuestions() {
+    const list = $('questionsList');
+    const credential = token();
+    const revision = adminRevision;
+    const requestId = ++questionsLoad;
+    const isCurrent = () => requestId === questionsLoad && token() === credential && revision === adminRevision;
+    $('questionsNotice').textContent = '';
+    if (!credential) {
+      list.innerHTML = '<div class="queue-empty">Entre em “Conexão segura” para consultar as dúvidas.</div>';
+      return;
+    }
+    list.innerHTML = '<div class="queue-empty">Carregando dúvidas…</div>';
+    try {
+      const [pendingRes, draftRes] = await Promise.all([
+        fetch(endpoint('/api/expressinho/questions?status=pending'), { headers: adminHeaders(credential), cache: 'no-store' }),
+        fetch(endpoint('/api/expressinho/questions?status=draft'), { headers: adminHeaders(credential), cache: 'no-store' })
+      ]);
+      if (!isCurrent()) return;
+      if (pendingRes.status === 401 || draftRes.status === 401) {
+        protectedSession = null;
+        clearStoredCredentials();
+        updateAdminControls();
+        promptSignIn();
+        list.innerHTML = '<div class="queue-empty">Entre em “Conexão segura” para consultar as dúvidas.</div>';
+        return;
+      }
+      const pendingData = await pendingRes.json();
+      const draftData = await draftRes.json();
+      if (!isCurrent()) return;
+      if (!pendingRes.ok) throw new Error(pendingData.error || 'Falha ao consultar as dúvidas.');
+      if (!draftRes.ok) throw new Error(draftData.error || 'Falha ao consultar as dúvidas.');
+      const questions = [...(Array.isArray(pendingData.questions) ? pendingData.questions : []),
+        ...(Array.isArray(draftData.questions) ? draftData.questions : [])];
+      questions.sort((a, b) => String(a.created_at || '').localeCompare(String(b.created_at || '')));
+      if (!questions.length) {
+        list.innerHTML = '<div class="queue-empty">Nenhuma dúvida pendente ou em rascunho.</div>';
+        return;
+      }
+      list.innerHTML = questions.map(renderQuestionCard).join('');
+      list.querySelectorAll('[data-generate-draft]').forEach(button => button.addEventListener('click', () => generateQuestionDraft(button)));
+      list.querySelectorAll('[data-approve-question]').forEach(button => button.addEventListener('click', () => approveQuestion(button)));
+      list.querySelectorAll('[data-delete-question]').forEach(button => button.addEventListener('click', () => deleteQuestion(button)));
+    } catch (error) {
+      if (isCurrent()) {
+        list.innerHTML = '<div class="queue-empty">' + escapeHtml(error.message || 'Não foi possível carregar as dúvidas. O restante do Importador continua funcionando.') + '</div>';
+      }
+    }
+  }
+
+  async function generateQuestionDraft(button) {
+    const card = button.closest('.queue-card');
+    const status = card.querySelector('[role="status"]');
+    const textarea = card.querySelector('[data-draft-answer]');
+    if (!token()) return promptSignIn();
+    button.disabled = true;
+    status.textContent = 'Gerando rascunho com a IA grátis…';
+    try {
+      const response = await fetch(endpoint('/api/expressinho/questions/' + encodeURIComponent(card.dataset.id) + '/draft'), {
+        method: 'POST',
+        headers: adminHeaders()
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Não foi possível gerar o rascunho.');
+      if (typeof data.draft !== 'string' || !data.draft.trim()) throw new Error('A IA não devolveu um rascunho. Tente novamente.');
+      textarea.value = data.draft;
+      card.querySelector('[data-draft-badge]').hidden = false;
+      card.querySelector('[data-status-pill]').textContent = 'RASCUNHO PRONTO';
+      status.textContent = 'Rascunho gerado pela IA grátis. Revise o texto antes de aprovar.';
+      textarea.focus();
+    } catch (error) {
+      status.textContent = error.message || 'Não foi possível gerar o rascunho. Tente novamente.';
+    } finally {
+      button.disabled = false;
+    }
+  }
+
+  async function approveQuestion(button) {
+    const card = button.closest('.queue-card');
+    const status = card.querySelector('[role="status"]');
+    const textarea = card.querySelector('[data-draft-answer]');
+    const answer = textarea.value.trim();
+    if (!answer) {
+      status.textContent = 'Escreva ou gere uma resposta antes de aprovar.';
+      textarea.focus();
+      return;
+    }
+    if (!token()) return promptSignIn();
+    button.disabled = true;
+    status.textContent = 'Aprovando resposta…';
+    try {
+      const response = await fetch(endpoint('/api/expressinho/questions/' + encodeURIComponent(card.dataset.id)), {
+        method: 'PATCH',
+        headers: { ...adminHeaders(), 'Content-Type': 'application/json' },
+        body: JSON.stringify({ approvedAnswer: answer })
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Não foi possível aprovar a resposta.');
+      card.remove();
+      refreshQuestionsEmptyState();
+      $('questionsNotice').textContent = 'Resposta aprovada. Ela passa a ser usada pelo Expressinho no site.';
+    } catch (error) {
+      status.textContent = error.message || 'Não foi possível aprovar a resposta.';
+      button.disabled = false;
+    }
+  }
+
+  async function deleteQuestion(button) {
+    const card = button.closest('.queue-card');
+    const question = card.querySelector('.queue-title').textContent;
+    if (!window.confirm('Excluir a dúvida “' + question + '”? Ela não poderá ser recuperada.')) return;
+    const status = card.querySelector('[role="status"]');
+    if (!token()) return promptSignIn();
+    button.disabled = true;
+    try {
+      const response = await fetch(endpoint('/api/expressinho/questions/' + encodeURIComponent(card.dataset.id)), {
+        method: 'DELETE',
+        headers: adminHeaders()
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Não foi possível excluir a dúvida.');
+      card.remove();
+      refreshQuestionsEmptyState();
+      $('questionsNotice').textContent = 'Dúvida excluída.';
+    } catch (error) {
+      status.textContent = error.message || 'Não foi possível excluir a dúvida.';
+      button.disabled = false;
+    }
+  }
   $('imageFile').addEventListener('change', event => selectImage(event.target.files[0] || null));
   $('cameraFile').addEventListener('change', event => selectImage(event.target.files[0] || null));
   $('takePhoto').addEventListener('click', () => $('cameraFile').click());
@@ -1271,6 +1437,7 @@
     $('dimensions').focus();
   });
   $('refreshQueue').addEventListener('click', () => loadQueue());
+  $('refreshQuestions').addEventListener('click', () => loadQuestions());
   $('queueCategory').addEventListener('change', () => applyQueueView(true));
   $('queueFilters').addEventListener('click', event => {
     const button = event.target.closest('[data-queue-view]');
@@ -1294,11 +1461,13 @@
     checkAdminSetup();
     checkHealth();
     loadQueue();
+    loadQuestions();
   });
   window.addEventListener('storage', event => {
     if (event.key !== adminKey && event.key !== null) return;
     updateAdminControls();
     loadQueue();
+    loadQuestions();
   });
   $('clearButton').addEventListener('click', () => {
     categoryEdited = false;
@@ -1324,7 +1493,7 @@
     checkAdminSetup();
     checkHealth();
     loadCategories();
-    if (token()) loadQueue();
+    if (token()) { loadQueue(); loadQuestions(); }
   });
   if (new URLSearchParams(location.search).has('compartilhado')) history.replaceState({}, '', location.pathname);
 })();

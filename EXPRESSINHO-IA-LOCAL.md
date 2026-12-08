@@ -17,6 +17,20 @@
 
 Por padrão, o servidor escolhe o primeiro modelo de conversa que encontrar no Ollama. Para fixar um modelo, defina a variável de ambiente OLLAMA_MODEL antes de iniciar o arquivo BAT.
 
+## Rascunhos de respostas (Ollama local)
+
+O servidor local também gera rascunhos de resposta para as dúvidas que o Expressinho não soube responder, usando o Ollama instalado no PC.
+
+- Endpoint: `POST http://127.0.0.1:8767/api/draft` com corpo JSON `{"question": "A pergunta do visitante"}` (entre 3 e 600 caracteres). A resposta é `{"draft": "rascunho gerado", "model": "modelo usado"}`.
+- Só funciona com o servidor local rodando e com o Ollama aberto e um modelo de conversa instalado. Se o Ollama estiver desligado ou sem modelo, o endpoint responde 503 com uma dica — nesse caso, use o botão "Gerar rascunho (IA grátis)" no Importador, que usa a IA em nuvem.
+- Exemplo de uso:
+
+```bash
+curl -X POST http://127.0.0.1:8767/api/draft -H "Content-Type: application/json" -d "{\"question\": \"Vocês fazem terço personalizado com nome?\"}"
+```
+
+- O rascunho é só uma sugestão: ele usa apenas a base aprovada (knowledge.json) e o catálogo público, e nunca inventa produto, preço, material, prazo ou desconto. Precisa de revisão do Relrys e aprovação no Importador (seção "Dúvidas sem resposta") antes de virar resposta do Expressinho. Não há aprendizado automático: nada é salvo como fato sem aprovação.
+
 ## Segurança e limites
 
 - O servidor escuta somente em 127.0.0.1; não fica exposto à rede.
