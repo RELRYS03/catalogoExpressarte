@@ -83,6 +83,41 @@ test('Expressinho prioriza promoções, entende ocasião e registra dúvidas sem
   assert.match(index, /id="expressinhoUnansweredClear"/);
 });
 
+test('Expressinho envia dúvidas sem resposta ao servidor, sem travar a resposta', () => {
+  assert.match(expressinho, /fetch\('\/import-api\/api\/expressinho\/questions', \{/);
+  assert.match(expressinho, /method: 'POST'/);
+  assert.match(expressinho, /body: JSON\.stringify\(\{ question \}\)/);
+  assert.doesNotMatch(expressinho, /expressinho\/questions[\s\S]{0,300}history/);
+  assert.match(expressinho, /const reportedUnanswered = new Set\(\)/);
+  assert.match(expressinho, /reportedUnanswered\.has\(key\)/);
+  assert.match(expressinho, /question\.length < 3 \|\| question\.length > 600/);
+  assert.match(expressinho, /\.catch\(\(\) => \{[^}]*\}\)/);
+  assert.match(expressinho, /function recordUnanswered\(message\)[\s\S]{0,1500}reportUnansweredToServer\(message\)/);
+});
+
+test('Expressinho usa respostas aprovadas antes do endpoint remoto e do fallback', () => {
+  assert.match(expressinho, /const APPROVED_ANSWERS_URL = '\/import-api\/api\/expressinho\/answers'/);
+  assert.match(expressinho, /approvedAnswersCache/);
+  assert.match(expressinho, /approvedAnswersPromise/);
+  assert.match(expressinho, /\.catch\(\(\) => \{ approvedAnswersCache = \[\]; return approvedAnswersCache; \}\)/);
+  assert.match(expressinho, /normalizedKey\(item\.question\) === normalizedKey\(message\)/);
+  assert.match(expressinho, /covers\(questionTerms, messageTerms\) \|\| covers\(messageTerms, questionTerms\)/);
+  assert.match(expressinho, /Resposta conferida pela Express’Arte/);
+  assert.ok(expressinho.indexOf('const answer = await shopAnswer(message);') < expressinho.indexOf('findApprovedAnswer(message, await loadApprovedAnswers())'),
+    'as regras do catálogo respondem antes das respostas aprovadas');
+  assert.ok(expressinho.indexOf('findApprovedAnswer(message, await loadApprovedAnswers())') < expressinho.indexOf('fetch(endpoint'),
+    'a resposta aprovada deve ser procurada antes do endpoint remoto');
+  assert.ok(expressinho.indexOf('findApprovedAnswer(message, await loadApprovedAnswers())') < expressinho.indexOf('return shopFallback(message)'),
+    'a resposta aprovada deve ser procurada antes do fallback');
+});
+
+test('Expressinho explica o ciclo de aprendizado sem prometer aprendizado automático', () => {
+  assert.doesNotMatch(expressinho, /ainda não salvo novas informações como memória permanente/);
+  assert.match(expressinho, /anoto a sua pergunta para a loja revisar/);
+  assert.match(expressinho, /cadastra a resposta aprovada/);
+  assert.match(expressinho, /Nada vira resposta automática/);
+});
+
 test('fichas prioritárias usam só dados confirmados da API', () => {
   assert.match(descriptions, /imported-ea495197-b84d-41ba-9c12-928c8855ab0a/);
   assert.match(descriptions, /imported-ddded041-7194-4080-a067-efa2b5987434/);

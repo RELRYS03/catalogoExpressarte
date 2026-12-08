@@ -4,10 +4,10 @@ const cookie = '__Host-expressarte-session';
 const sessionPattern = /^session_[0-9a-f]{64}$/;
 const maxRememberSeconds = 30 * 86400;
 const routes = {
-  GET: /^\/api\/(?:health|categories|products|imports|preview|admin\/(?:status|session))$/,
-  POST: /^\/api\/(?:categories|imports|category-suggestion|admin\/(?:setup|login|logout|session))$/,
-  PATCH: /^\/api\/(?:imports\/[0-9a-f-]{36}|admin\/(?:products\/(?:academia-001|religioso-001|[0-9a-f-]{36})|promotions\/(?:day|week)))$/,
-  DELETE: /^\/api\/admin\/products\/(?:academia-001|religioso-001|[0-9a-f-]{36})$/
+  GET: /^\/api\/(?:health|categories|products|imports|preview|expressinho\/(?:questions|answers)|admin\/(?:status|session))$/,
+  POST: /^\/api\/(?:categories|imports|category-suggestion|expressinho\/questions(?:\/[0-9a-f-]{36}\/draft)?|admin\/(?:setup|login|logout|session))$/,
+  PATCH: /^\/api\/(?:imports\/[0-9a-f-]{36}|expressinho\/questions\/[0-9a-f-]{36}|admin\/(?:products\/(?:academia-001|religioso-001|[0-9a-f-]{36})|promotions\/(?:day|week)))$/,
+  DELETE: /^\/api\/(?:admin\/products\/(?:academia-001|religioso-001|[0-9a-f-]{36})|expressinho\/questions\/[0-9a-f-]{36})$/
 };
 const responseHeaders = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' };
 

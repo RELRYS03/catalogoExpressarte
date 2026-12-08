@@ -476,3 +476,105 @@ test('importador aceita origem do Worker, /api e configuração compartilhada se
     assert.deepEqual(calls, [origin + '/api/health', origin + '/api/categories']);
   }
 });
+
+test('expressinho: pergunta pública deduplica, rascunho com IA, aprovação e exclusão', async () => {
+  const db = new DatabaseSync(':memory:');
+  try {
+    db.exec(await readFile(new URL('../schema.sql', import.meta.url), 'utf8'));
+    db.exec(await readFile(new URL('../catalog-product-details.sql', import.meta.url), 'utf8'));
+    db.exec(await readFile(new URL('../product-overrides.sql', import.meta.url), 'utf8'));
+    db.exec(await readFile(new URL('../catalog-product-titles.sql', import.meta.url), 'utf8'));
+    db.exec(await readFile(new URL('../catalog-removed-products.sql', import.meta.url), 'utf8'));
+    db.exec(await readFile(new URL('../expressinho-questions.sql', import.meta.url), 'utf8'));
+    const env = { ADMIN_TOKEN: token, DB: {
+      prepare(sql) {
+        const bind = (...args) => {
+          const statement = db.prepare(sql);
+          return {
+            async run() { return { meta: { changes: statement.run(...args).changes } }; },
+            async first() { return statement.get(...args); },
+            async all() { return { results: statement.all(...args) }; }
+          };
+        };
+        return { ...bind(), bind };
+      }
+    } };
+    const productId = '11111111-1111-4111-8111-111111111111';
+    db.prepare(`INSERT INTO catalog_imports (id,source_url,source_site,title,author,image_url,category,price_cents,license_name,status,commercial_use_allowed,image_use_allowed)
+      VALUES (?,'https://example.com/terco','makerworld','Terço de Madeira','','','Religiosos',3000,'','approved',1,1)`).run(productId);
+    db.prepare('INSERT INTO catalog_product_details (product_id,details_json) VALUES (?,?)')
+      .run(productId, JSON.stringify({ description: 'Terço em madeira', printMinutes: null, filamentGrams: null, assembly: '', leadTime: 'Até 3 dias', dimensions: 'Altura: 30 cm' }));
+    const questions = '/api/expressinho/questions';
+    const answers = '/api/expressinho/answers';
+    assert.deepEqual((await send(env, 'GET', answers)).body, { answers: [] });
+    assert.equal((await send(env, 'GET', questions)).status, 401);
+    assert.equal((await send(env, 'POST', questions, { question: 'oi' })).status, 400);
+    assert.equal((await send(env, 'POST', questions, { question: 'x'.repeat(601) })).status, 400);
+    assert.equal((await send(env, 'POST', questions, { question: 42 })).status, 400);
+    const first = await send(env, 'POST', questions, { question: 'Quanto custa a bandeja porta-rosário?', nome: 'Fulano', email: 'fulano@example.com' });
+    assert.equal(first.status, 201);
+    assert.equal(first.body.ok, true);
+    const id = first.body.id;
+    assert.match(id, /^[0-9a-f-]{36}$/);
+    const duplicate = await send(env, 'POST', questions, { question: '  quanto CUSTA a bandeja porta-rosario?  ' });
+    assert.equal(duplicate.status, 200);
+    assert.equal(duplicate.body.id, id);
+    assert.equal(db.prepare('SELECT count(*) AS total FROM expressinho_questions').get().total, 1);
+    const second = await send(env, 'POST', questions, { question: 'Vocês fazem terço personalizado?' });
+    assert.equal(second.status, 201);
+    const list = await send(env, 'GET', questions, undefined, true);
+    assert.equal(list.body.questions.length, 2);
+    assert.ok(list.body.questions.every(row => row.status === 'pending'));
+    assert.equal((await send(env, 'GET', questions + '?status=draft', undefined, true)).body.questions.length, 0);
+    assert.equal((await send(env, 'GET', questions + '?status=banana', undefined, true)).status, 400);
+    const draftUrl = questions + '/' + id + '/draft';
+    assert.equal((await send(env, 'POST', draftUrl, {}, true)).status, 503);
+    assert.equal((await send(env, 'POST', draftUrl, {})).status, 401);
+    let captured;
+    env.AI = { async run(model, input) {
+      captured = { model, input };
+      return { choices: [{ message: { content: 'Rascunho: o terço custa R$ 30,00.' } }] };
+    } };
+    const draft = await send(env, 'POST', draftUrl, {}, true);
+    assert.equal(draft.status, 200);
+    assert.equal(draft.body.id, id);
+    assert.equal(draft.body.draft, 'Rascunho: o terço custa R$ 30,00.');
+    assert.equal(captured.model, '@cf/google/gemma-4-26b-a4b-it');
+    assert.equal(captured.input.max_tokens, 512);
+    assert.equal(captured.input.temperature, 0.2);
+    assert.match(captured.input.messages[0].content, /SOMENTE os dados do catálogo/);
+    assert.match(captured.input.messages[1].content, /Terço de Madeira/);
+    assert.match(captured.input.messages[1].content, /Até 3 dias/);
+    const saved = db.prepare('SELECT status, draft_answer FROM expressinho_questions WHERE id=?').get(id);
+    assert.equal(saved.status, 'draft');
+    assert.equal(saved.draft_answer, 'Rascunho: o terço custa R$ 30,00.');
+    assert.equal((await send(env, 'POST', questions + '/00000000-0000-4000-8000-000000000000/draft', {}, true)).status, 404);
+    const approveUrl = questions + '/' + id;
+    assert.equal((await send(env, 'PATCH', approveUrl, { approvedAnswer: 'O terço custa R$ 30,00.' })).status, 401);
+    assert.equal((await send(env, 'PATCH', approveUrl, { approvedAnswer: '' }, true)).status, 400);
+    const approved = await send(env, 'PATCH', approveUrl, { approvedAnswer: 'O terço custa R$ 30,00.' }, true);
+    assert.equal(approved.status, 200);
+    assert.equal(approved.body.status, 'approved');
+    assert.equal(approved.body.approved_answer, 'O terço custa R$ 30,00.');
+    const published = await send(env, 'GET', answers);
+    assert.equal(published.body.answers.length, 1);
+    assert.equal(published.body.answers[0].question, 'Quanto custa a bandeja porta-rosário?');
+    assert.equal(published.body.answers[0].answer, 'O terço custa R$ 30,00.');
+    const reopened = await send(env, 'PATCH', approveUrl, { status: 'pending' }, true);
+    assert.equal(reopened.status, 200);
+    assert.equal(reopened.body.status, 'pending');
+    assert.equal(reopened.body.approved_answer, 'O terço custa R$ 30,00.');
+    assert.deepEqual((await send(env, 'GET', answers)).body, { answers: [] });
+    const edited = await send(env, 'PATCH', approveUrl, { draftAnswer: 'Novo rascunho editado.' }, true);
+    assert.equal(edited.status, 200);
+    assert.equal(edited.body.draft_answer, 'Novo rascunho editado.');
+    assert.equal(edited.body.status, 'pending');
+    assert.equal((await send(env, 'PATCH', approveUrl, { approvedAnswer: 'x'.repeat(1500) }, true)).status, 200);
+    assert.equal((await send(env, 'PATCH', approveUrl, {}, true)).status, 400);
+    assert.equal((await send(env, 'PATCH', questions + '/00000000-0000-4000-8000-000000000000', { status: 'pending' }, true)).status, 404);
+    assert.equal((await send(env, 'DELETE', approveUrl)).status, 401);
+    assert.deepEqual((await send(env, 'DELETE', approveUrl, undefined, true)).body, { deleted: true });
+    assert.equal(db.prepare('SELECT count(*) AS total FROM expressinho_questions').get().total, 1);
+    assert.equal((await send(env, 'GET', questions, undefined, true)).body.questions.length, 1);
+  } finally { db.close(); }
+});
